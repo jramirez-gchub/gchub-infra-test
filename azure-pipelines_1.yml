@@ -1,0 +1,80 @@
+# Azure Pipeline: builds and tests the Docker image on every push to main.
+# Optionally pushes the image to a container registry (see "pushImage" below).
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+parameters:
+  # Set to true (or tick it when running manually) once a registry service connection exists.
+  - name: pushImage
+    displayName: Push image to container registry
+    type: boolean
+    default: false
+
+variables:
+  imageName: gchub-infra-test
+  tag: $(Build.BuildId)
+  # Name of the Docker Registry service connection in Azure DevOps
+  # (Project settings > Service connections), e.g. for Azure Container Registry.
+  dockerRegistryServiceConnection: my-acr-connection
+  # Repository name inside the registry.
+  imageRepository: gchub-infra-test
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: Build
+    displayName: Build and test
+    jobs:
+      - job: Build
+        displayName: Build Docker image
+        steps:
+          - checkout: self
+
+          - script: docker build -t $(imageName):$(tag) .
+            displayName: Build image
+
+          - script: |
+              set -e
+              docker run -d --name app -p 3000:3000 $(imageName):$(tag)
+              for i in $(seq 1 10); do
+                if curl -fs http://localhost:3000/health; then
+                  echo; echo "Health check passed"
+                  docker rm -f app
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "Health check failed"
+              docker logs app
+              docker rm -f app
+              exit 1
+            displayName: Smoke test container
+
+  - ${{ if eq(parameters.pushImage, true) }}:
+      - stage: Push
+        displayName: Push image
+        dependsOn: Build
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+        jobs:
+          - job: Push
+            displayName: Build and push to registry
+            steps:
+              - task: Docker@2
+                displayName: Build and push
+                inputs:
+                  command: buildAndPush
+                  containerRegistry: $(dockerRegistryServiceConnection)
+                  repository: $(imageRepository)
+                  dockerfile: Dockerfile
+                  tags: |
+                    $(tag)
+                    latest
