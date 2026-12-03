@@ -21,3 +21,16 @@ docker run -p 3000:3000 gchub-infra-test
 
 - `GET /` – hello message
 - `GET /health` – health check
+
+
+## Backlog
+
+-   Documentacion
+    - codigo proyecto
+    - git acctions
+    - docker / docker compose
+    - kubernetes
+    - yaml
+
+- create pipeline github - azure devops
+- create pipeline aks
