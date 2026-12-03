@@ -9,6 +9,8 @@
 #   3. Service connection "Azure Resource Manager"            (name: azure-connection)
 #   4. ACR attached to AKS:  az aks update -g <rg> -n <aks> --attach-acr <acrName>
 
+# version 10
+
 trigger:
   branches:
     include:
