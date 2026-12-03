@@ -1,19 +1,138 @@
-# Starter pipeline
-# Start with a minimal pipeline that you can customize to build and deploy your code.
-# Add steps that build, run tests, deploy, and more:
-# https://aka.ms/yaml
+# Azure DevOps pipeline: build the docker-compose app image, push it to
+# Azure Container Registry (ACR) and deploy it to Azure Kubernetes Service (AKS).
+#
+# Runs automatically on every push to the GitHub branch "main".
+#
+# Prerequisites (one time, see README "Deploy to AKS"):
+#   1. Pipeline created in Azure DevOps from this GitHub repo (Pipelines > New > GitHub).
+#   2. Service connection "Docker Registry" -> your ACR       (name: acr-connection)
+#   3. Service connection "Azure Resource Manager"            (name: azure-connection)
+#   4. ACR attached to AKS:  az aks update -g <rg> -n <aks> --attach-acr <acrName>
 
 trigger:
-- main
+  branches:
+    include:
+      - main
 
-pool:
-  vmImage: ubuntu-latest
+pr: none
 
-steps:
-- script: echo Hello, world!
-  displayName: 'Run a one-line script'
+variables:
+  # ---- Change these to match your Azure resources ----
+  dockerRegistryServiceConnection: acr-connection   # Docker Registry service connection name
+  containerRegistry: myacr.azurecr.io               # ACR login server
+  imageRepository: gchub-infra-compose2             # repository inside ACR
+  azureSubscriptionConnection: azure-connection     # Azure Resource Manager service connection name
+  aksResourceGroup: my-resource-group
+  aksClusterName: my-aks-cluster
+  k8sNamespace: gchub-infra
+  # ----------------------------------------------------
+  tag: $(Build.BuildId)
+  vmImageName: ubuntu-latest
 
-- script: |
-    echo Add other tasks to build, test, and deploy your project.
-    echo See https://aka.ms/yaml
-  displayName: 'Run a multi-line script'
+stages:
+  - stage: Build
+    displayName: Build, test and push image
+    jobs:
+      - job: Build
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - task: Docker@2
+            displayName: Build image
+            inputs:
+              command: build
+              containerRegistry: $(dockerRegistryServiceConnection)
+              repository: $(imageRepository)
+              dockerfile: $(Build.SourcesDirectory)/Dockerfile
+              buildContext: $(Build.SourcesDirectory)
+              tags: |
+                $(tag)
+                latest
+
+          - script: |
+              set -e
+              IMAGE=$(containerRegistry)/$(imageRepository):$(tag)
+              docker run -d --name smoke -p 3000:3000 -e PORT=3000 "$IMAGE"
+              for i in $(seq 1 15); do
+                if curl -fs http://localhost:3000/health; then
+                  echo; echo "Health check passed"
+                  docker rm -f smoke
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "Health check failed"
+              docker logs smoke
+              docker rm -f smoke
+              exit 1
+            displayName: Smoke test container
+
+          - task: Docker@2
+            displayName: Push image to ACR
+            inputs:
+              command: push
+              containerRegistry: $(dockerRegistryServiceConnection)
+              repository: $(imageRepository)
+              tags: |
+                $(tag)
+                latest
+
+          - publish: $(Build.SourcesDirectory)/k8s
+            artifact: manifests
+            displayName: Publish Kubernetes manifests
+
+  - stage: Deploy
+    displayName: Deploy to AKS
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: Deploy
+        displayName: Deploy to AKS
+        pool:
+          vmImage: $(vmImageName)
+        environment: gchub-infra-aks
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: Ensure namespace exists
+                  inputs:
+                    azureSubscription: $(azureSubscriptionConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az aks get-credentials -g $(aksResourceGroup) -n $(aksClusterName) --overwrite-existing
+                      kubelogin convert-kubeconfig -l azurecli || true
+                      kubectl create namespace $(k8sNamespace) --dry-run=client -o yaml | kubectl apply -f -
+
+                - script: |
+                    sed -i "s|IMAGE_PLACEHOLDER|$(containerRegistry)/$(imageRepository):$(tag)|" $(Pipeline.Workspace)/manifests/deployment.yaml
+                    grep 'image:' $(Pipeline.Workspace)/manifests/deployment.yaml
+                  displayName: Set image tag in manifest
+
+                - task: KubernetesManifest@1
+                  displayName: Deploy manifests
+                  inputs:
+                    action: deploy
+                    connectionType: azureResourceManager
+                    azureSubscriptionConnection: $(azureSubscriptionConnection)
+                    azureResourceGroup: $(aksResourceGroup)
+                    kubernetesCluster: $(aksClusterName)
+                    namespace: $(k8sNamespace)
+                    manifests: |
+                      $(Pipeline.Workspace)/manifests/deployment.yaml
+                      $(Pipeline.Workspace)/manifests/service.yaml
+
+                - task: AzureCLI@2
+                  displayName: Show service endpoint
+                  inputs:
+                    azureSubscription: $(azureSubscriptionConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az aks get-credentials -g $(aksResourceGroup) -n $(aksClusterName) --overwrite-existing
+                      kubelogin convert-kubeconfig -l azurecli || true
+                      kubectl -n $(k8sNamespace) rollout status deployment/gchub-infra --timeout=120s
+                      kubectl -n $(k8sNamespace) get svc gchub-infra-service -o wide

@@ -1,0 +1,15 @@
+# Exposes the app publicly (compose "3000:3000" equivalent) through an Azure Load Balancer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gchub-infra-service
+  labels:
+    app: gchub-infra
+spec:
+  type: LoadBalancer
+  selector:
+    app: gchub-infra
+  ports:
+    - port: 80
+      targetPort: 3000
+      protocol: TCP

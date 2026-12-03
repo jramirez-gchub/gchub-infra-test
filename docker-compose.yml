@@ -1,6 +1,7 @@
 services:
-  app:
+  gchub-infra-compose:
     build: .
+    image: gchub-infra-compose2:v1
     ports:
       - "3000:3000"
     environment:

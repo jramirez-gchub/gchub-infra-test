@@ -22,6 +22,22 @@ docker run -p 3000:3000 gchub-infra-test
 - `GET /` – hello message
 - `GET /health` – health check
 
+## Deploy to AKS (Azure DevOps)
+
+`azure-pipelines.yml` runs on every push to `main` on GitHub:
+**Build** (docker build + `/health` smoke test + push to ACR) → **Deploy** (`k8s/` manifests to AKS).
+
+One-time setup:
+
+1. Create ACR and AKS, then let AKS pull from ACR:
+   `az aks update -g <rg> -n <aks> --attach-acr <acrName>`
+2. In Azure DevOps > Project settings > Service connections create:
+   - **Docker Registry** → Azure Container Registry, named `acr-connection`
+   - **Azure Resource Manager** → your subscription, named `azure-connection`
+3. Pipelines > New pipeline > **GitHub** > pick this repo > *Existing YAML file* > `/azure-pipelines.yml`.
+4. Edit the `variables:` block in `azure-pipelines.yml` (ACR login server, resource group, cluster name).
+
+After a run: `kubectl -n gchub-infra get svc gchub-infra-service` shows the public IP (port 80).
 
 ## Backlog
 
