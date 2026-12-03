@@ -1,0 +1,14 @@
+{
+  "name": "gchub-infra-test",
+  "version": "1.0.0",
+  "description": "Basic Node.js app running in Docker",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "MIT"
+}
