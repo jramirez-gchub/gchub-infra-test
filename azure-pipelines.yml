@@ -18,7 +18,7 @@ pr: none
 
 variables:
   # ---- Change these to match your Azure resources ----
-  dockerRegistryServiceConnection: gchubDockerRegistry   # Docker Registry service connection name
+  dockerRegistryServiceConnection: acr-connection   # Docker Registry service connection name
   containerRegistry: gchub.azurecr.io               # ACR login server
   imageRepository: gchub-infra-compose2             # repository inside ACR
   azureSubscriptionConnection: azure-connection     # Azure Resource Manager service connection name
