@@ -83,58 +83,58 @@ stages:
             artifact: manifests
             displayName: Publish Kubernetes manifests
 
-  # - stage: Deploy
-  #   displayName: Deploy to AKS
-  #   dependsOn: Build
-  #   condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
-  #   jobs:
-  #     - deployment: Deploy
-  #       displayName: Deploy to AKS
-  #       pool:
-  #         vmImage: $(vmImageName)
-  #       environment: gchub-infra-aks
-  #       strategy:
-  #         runOnce:
-  #           deploy:
-  #             steps:
-  #               - task: AzureCLI@2
-  #                 displayName: Ensure namespace exists
-  #                 inputs:
-  #                   azureSubscription: $(azureSubscriptionConnection)
-  #                   scriptType: bash
-  #                   scriptLocation: inlineScript
-  #                   inlineScript: |
-  #                     set -e
-  #                     az aks get-credentials -g $(aksResourceGroup) -n $(aksClusterName) --overwrite-existing
-  #                     kubelogin convert-kubeconfig -l azurecli || true
-  #                     kubectl create namespace $(k8sNamespace) --dry-run=client -o yaml | kubectl apply -f -
+  - stage: Deploy
+    displayName: Deploy to AKS
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: Deploy
+        displayName: Deploy to AKS
+        pool:
+          vmImage: $(vmImageName)
+        environment: gchub-infra-aks
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: Ensure namespace exists
+                  inputs:
+                    azureSubscription: $(azureSubscriptionConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az aks get-credentials -g $(aksResourceGroup) -n $(aksClusterName) --overwrite-existing
+                      kubelogin convert-kubeconfig -l azurecli || true
+                      kubectl create namespace $(k8sNamespace) --dry-run=client -o yaml | kubectl apply -f -
 
-  #               - script: |
-  #                   sed -i "s|IMAGE_PLACEHOLDER|$(containerRegistry)/$(imageRepository):$(tag)|" $(Pipeline.Workspace)/manifests/deployment.yaml
-  #                   grep 'image:' $(Pipeline.Workspace)/manifests/deployment.yaml
-  #                 displayName: Set image tag in manifest
+                - script: |
+                    sed -i "s|IMAGE_PLACEHOLDER|$(containerRegistry)/$(imageRepository):$(tag)|" $(Pipeline.Workspace)/manifests/deployment.yaml
+                    grep 'image:' $(Pipeline.Workspace)/manifests/deployment.yaml
+                  displayName: Set image tag in manifest
 
-  #               - task: KubernetesManifest@1
-  #                 displayName: Deploy manifests
-  #                 inputs:
-  #                   action: deploy
-  #                   connectionType: azureResourceManager
-  #                   azureSubscriptionConnection: $(azureSubscriptionConnection)
-  #                   azureResourceGroup: $(aksResourceGroup)
-  #                   kubernetesCluster: $(aksClusterName)
-  #                   namespace: $(k8sNamespace)
-  #                   manifests: |
-  #                     $(Pipeline.Workspace)/manifests/deployment.yaml
-  #                     $(Pipeline.Workspace)/manifests/service.yaml
+                - task: KubernetesManifest@1
+                  displayName: Deploy manifests
+                  inputs:
+                    action: deploy
+                    connectionType: azureResourceManager
+                    azureSubscriptionConnection: $(azureSubscriptionConnection)
+                    azureResourceGroup: $(aksResourceGroup)
+                    kubernetesCluster: $(aksClusterName)
+                    namespace: $(k8sNamespace)
+                    manifests: |
+                      $(Pipeline.Workspace)/manifests/deployment.yaml
+                      $(Pipeline.Workspace)/manifests/service.yaml
 
-  #               - task: AzureCLI@2
-  #                 displayName: Show service endpoint
-  #                 inputs:
-  #                   azureSubscription: $(azureSubscriptionConnection)
-  #                   scriptType: bash
-  #                   scriptLocation: inlineScript
-  #                   inlineScript: |
-  #                     az aks get-credentials -g $(aksResourceGroup) -n $(aksClusterName) --overwrite-existing
-  #                     kubelogin convert-kubeconfig -l azurecli || true
-  #                     kubectl -n $(k8sNamespace) rollout status deployment/gchub-infra --timeout=120s
-  #                     kubectl -n $(k8sNamespace) get svc gchub-infra-service -o wide
+                - task: AzureCLI@2
+                  displayName: Show service endpoint
+                  inputs:
+                    azureSubscription: $(azureSubscriptionConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az aks get-credentials -g $(aksResourceGroup) -n $(aksClusterName) --overwrite-existing
+                      kubelogin convert-kubeconfig -l azurecli || true
+                      kubectl -n $(k8sNamespace) rollout status deployment/gchub-infra --timeout=120s
+                      kubectl -n $(k8sNamespace) get svc gchub-infra-service -o wide
