@@ -37,6 +37,15 @@ One-time setup:
 3. Pipelines > New pipeline > **GitHub** > pick this repo > *Existing YAML file* > `/azure-pipelines.yml`.
 4. Edit the `variables:` block in `azure-pipelines.yml` (ACR login server, resource group, cluster name).
 
+Current Azure resources (subscription *GC-Hub ENC-BHP*, region `brazilsouth`):
+
+| Resource | Name |
+|----------|------|
+| Resource group | `gchubResourceGroup` |
+| ACR | `gchub` (`gchub.azurecr.io`) |
+| AKS | `gchub-aks` (1 × Standard_D2s_v4, ACR attached) |
+| Namespace | `gchub-infra` |
+
 After a run: `kubectl -n gchub-infra get svc gchub-infra-service` shows the public IP (port 80).
 
 ## Backlog

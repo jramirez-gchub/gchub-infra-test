@@ -24,8 +24,8 @@ variables:
   containerRegistry: gchub.azurecr.io               # ACR login server
   imageRepository: gchub-infra-compose2             # repository inside ACR
   azureSubscriptionConnection: azure-connection     # Azure Resource Manager service connection name
-  aksResourceGroup: my-resource-group
-  aksClusterName: my-aks-cluster
+  aksResourceGroup: gchubResourceGroup
+  aksClusterName: gchub-aks
   k8sNamespace: gchub-infra
   # ----------------------------------------------------
   tag: $(Build.BuildId)
