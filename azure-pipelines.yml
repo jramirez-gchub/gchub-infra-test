@@ -27,6 +27,7 @@ variables:
   aksResourceGroup: gchubResourceGroup
   aksClusterName: gchub-aks
   k8sNamespace: gchub-infra
+  imagePullSecret: acr-pull-secret                  # k8s secret created from acr-connection
   # ----------------------------------------------------
   tag: $(Build.BuildId)
   vmImageName: ubuntu-latest
@@ -114,10 +115,28 @@ stages:
                     grep 'image:' $(Pipeline.Workspace)/manifests/deployment.yaml
                   displayName: Set image tag in manifest
 
+                # The ACR uses ABAC repository permissions, so the kubelet's AcrPull
+                # role is not enough to pull. Create a pull secret from the
+                # Docker Registry service connection instead.
+                - task: KubernetesManifest@1
+                  displayName: Create ACR pull secret
+                  inputs:
+                    action: createSecret
+                    connectionType: azureResourceManager
+                    azureSubscriptionConnection: $(azureSubscriptionConnection)
+                    azureResourceGroup: $(aksResourceGroup)
+                    kubernetesCluster: $(aksClusterName)
+                    namespace: $(k8sNamespace)
+                    secretType: dockerRegistry
+                    secretName: $(imagePullSecret)
+                    dockerRegistryEndpoint: $(dockerRegistryServiceConnection)
+
                 - task: KubernetesManifest@1
                   displayName: Deploy manifests
                   inputs:
                     action: deploy
+                    imagePullSecrets: |
+                      $(imagePullSecret)
                     connectionType: azureResourceManager
                     azureSubscriptionConnection: $(azureSubscriptionConnection)
                     azureResourceGroup: $(aksResourceGroup)
