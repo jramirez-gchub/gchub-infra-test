@@ -23,7 +23,7 @@ variables:
   dockerRegistryServiceConnection: acr-connection   # Docker Registry service connection name
   containerRegistry: gchub.azurecr.io               # ACR login server
   imageRepository: gchub-infra-compose2             # repository inside ACR
-  azureSubscriptionConnection: acr-connection     # Azure Resource Manager service connection name
+  azureSubscriptionConnection: azure-connection     # Azure Resource Manager service connection name
   aksResourceGroup: gchubResourceGroup
   aksClusterName: gchub-aks
   k8sNamespace: gchub-infra
